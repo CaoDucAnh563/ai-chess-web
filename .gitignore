@@ -1,0 +1,8 @@
+*.exe
+*.bat
+*.pgn
+__pycache__/
+*.pyc
+.env
+
+stockfish/

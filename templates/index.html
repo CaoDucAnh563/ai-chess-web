@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chess vs AI — Web</title>
+  <style>
+    :root {
+      --bg: #1e2228;
+      --card: #282d36;
+      --border: #3c4350;
+      --text: #eef1f5;
+      --muted: #a0aab8;
+      --accent: #73a85c;
+      --accent-hover: #87be6e;
+      --btn: #343a46;
+      --btn-hover: #444c5c;
+      --warn: #a85c48;
+      --warn-hover: #c06c56;
+      --light: #ebecd0;
+      --dark: #739552;
+      --last-light: #f5f682;
+      --last-dark: #b9ca43;
+      --sel-light: #82c3eb;
+      --sel-dark: #5594bc;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .app {
+      display: flex;
+      gap: 16px;
+      align-items: stretch;
+      max-width: 1060px;
+      width: 100%;
+      justify-content: center;
+    }
+
+    .board-section {
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .board-wrap {
+      position: relative;
+      width: min(624px, calc(100vw - 72px), calc(100vh - 96px));
+      aspect-ratio: 1 / 1;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 4px solid #14171c;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+      flex-shrink: 0;
+    }
+
+    .board {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+    }
+
+    .sq {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .sq.light { background: var(--light); }
+    .sq.dark { background: var(--dark); }
+    .sq.last.light { background: var(--last-light); }
+    .sq.last.dark { background: var(--last-dark); }
+    .sq.selected.light { background: var(--sel-light); }
+    .sq.selected.dark { background: var(--sel-dark); }
+    .sq.check::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle, rgba(224,72,72,0.9) 25%, rgba(224,72,72,0.45) 100%);
+      pointer-events: none;
+    }
+
+    .sq.legal-dot::after {
+      content: "";
+      position: absolute;
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background: rgba(20, 24, 28, 0.36);
+      pointer-events: none;
+    }
+
+    .sq.legal-cap::after {
+      content: "";
+      position: absolute;
+      width: 84%;
+      height: 84%;
+      border-radius: 50%;
+      border: 5px solid rgba(20, 24, 28, 0.44);
+      pointer-events: none;
+    }
+
+    .coord-rank, .coord-file {
+      position: absolute;
+      font-size: 11px;
+      font-weight: 700;
+      pointer-events: none;
+      opacity: 0.8;
+    }
+    .coord-rank { top: 3px; left: 4px; }
+    .coord-file { bottom: 2px; right: 4px; }
+    .sq.light .coord-rank, .sq.light .coord-file { color: #5b7540; }
+    .sq.dark .coord-rank, .sq.dark .coord-file { color: #e8ead2; }
+
+    .piece {
+      position: relative;
+      z-index: 1;
+      font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
+      font-size: clamp(28px, 6.2vmin, 56px);
+      line-height: 1;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .piece.white {
+      color: #faf9f4;
+      text-shadow:
+        -1.5px -1.5px 0 #1c1e22,
+         1.5px -1.5px 0 #1c1e22,
+        -1.5px  1.5px 0 #1c1e22,
+         1.5px  1.5px 0 #1c1e22,
+         0px    2px   3px rgba(0, 0, 0, 0.32);
+    }
+
+    .piece.black {
+      color: #202328;
+      text-shadow:
+        -1px -1px 0 rgba(242, 244, 247, 0.9),
+         1px -1px 0 rgba(242, 244, 247, 0.9),
+        -1px  1px 0 rgba(242, 244, 247, 0.9),
+         1px  1px 0 rgba(242, 244, 247, 0.9),
+         0px  2px 3px rgba(0, 0, 0, 0.25);
+    }
+
+    .eval-bar {
+      position: relative;
+      width: 20px;
+      background: #2b2e34;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .eval-white {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 50%;
+      background: #faf9f4;
+      transition: height 0.3s ease;
+    }
+
+    .eval-bar.flipped .eval-white {
+      bottom: auto;
+      top: 0;
+    }
+
+    .promo-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 18, 22, 0.68);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+    .promo-overlay.open { display: flex; }
+
+    .promo-box {
+      background: var(--card);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      text-align: center;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+    }
+    .promo-box h3 {
+      margin: 0 0 12px;
+      font-size: 16px;
+    }
+    .promo-choices {
+      display: flex;
+      gap: 10px;
+    }
+    .promo-btn {
+      width: 68px;
+      height: 68px;
+      background: var(--btn);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s;
+    }
+    .promo-btn:hover { background: var(--accent); }
+
+    .panel {
+      width: 320px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .panel-header h1 {
+      margin: 0;
+      font-size: 22px;
+    }
+    .eval-text {
+      font-weight: 700;
+      color: var(--accent-hover);
+      font-size: 15px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .status-box {
+      text-align: center;
+      padding: 10px;
+    }
+    .status-main {
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .status-main.thinking { color: #91cdf5; }
+    .status-main.over { color: #f5d066; }
+    .status-main.check { color: #f56e6e; }
+    .status-sub {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 16px;
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    button {
+      background: var(--btn);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 9px 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover { background: var(--btn-hover); }
+    button.accent { background: var(--accent); border-color: #82ba6a; }
+    button.accent:hover { background: var(--accent-hover); }
+    button.warn { background: var(--warn); border-color: #be705a; }
+    button.warn:hover { background: var(--warn-hover); }
+
+    .select-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .select-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    select {
+      background: var(--btn);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 13px;
+      width: 170px;
+      cursor: pointer;
+    }
+    select:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .captured-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--muted);
+      min-height: 22px;
+    }
+    .captured-label { width: 88px; flex-shrink: 0; }
+    .captured-icons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      color: var(--text);
+      font-size: 15px;
+      font-family: "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", sans-serif;
+    }
+    .cap-cnt { font-size: 11px; color: var(--muted); font-family: "Segoe UI", sans-serif; }
+
+    .history-card {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 185px;
+      max-height: 255px;
+      padding: 0;
+      overflow: hidden;
+    }
+    .history-header {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .history-list {
+      padding: 8px 12px;
+      overflow-y: auto;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .move-row {
+      display: grid;
+      grid-template-columns: 36px 1fr 1fr;
+      padding: 1px 2px;
+      border-radius: 4px;
+    }
+    .move-row.last { color: #f5d066; background: rgba(255,255,255,0.04); }
+    .move-num { color: var(--muted); }
+
+    .footer-hint {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      min-height: 18px;
+    }
+    .footer-hint.toast {
+      color: var(--accent-hover);
+      font-weight: 600;
+    }
+
+    @media (max-width: 900px) {
+      .app { flex-direction: column; align-items: center; }
+      .panel { width: min(624px, calc(100vw - 32px)); }
+      .board-wrap { width: min(624px, calc(100vw - 60px)); }
+      .history-card { max-height: 190px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="board-section">
+      <div class="board-wrap">
+        <div id="board" class="board"></div>
+        <div id="promoOverlay" class="promo-overlay">
+          <div class="promo-box">
+            <h3>Chọn quân phong cấp</h3>
+            <div id="promoChoices" class="promo-choices"></div>
+          </div>
+        </div>
+      </div>
+      <div id="evalBar" class="eval-bar" title="Lợi thế Trắng / Đen">
+        <div id="evalWhite" class="eval-white"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <h1>Chess vs AI</h1>
+        <span id="evalText" class="eval-text">Eval: +0.0</span>
+      </div>
+
+      <div class="card status-box">
+        <div id="statusMain" class="status-main">Đang tải...</div>
+        <div id="statusSub" class="status-sub"></div>
+      </div>
+
+      <div class="row-2">
+        <button id="btnWhite" class="accent">Bạn cầm Trắng</button>
+        <button id="btnBlack">Bạn cầm Đen</button>
+      </div>
+
+      <div class="card select-grid">
+        <div class="select-row">
+          <label for="aiMode">Đối thủ AI</label>
+          <select id="aiMode">
+            <option value="stockfish">Stockfish</option>
+            <option value="minimax3">Minimax D3</option>
+            <option value="minimax2">Minimax D2</option>
+            <option value="greedy">Greedy</option>
+            <option value="random">Random</option>
+          </select>
+        </div>
+        <div class="select-row">
+          <label for="skillLevel">Độ mạnh Stockfish</label>
+          <select id="skillLevel">
+            <option value="20">20 — Tối đa</option>
+            <option value="15">15 — Rất mạnh</option>
+            <option value="12">12 — Khó</option>
+            <option value="10">10 — Khá</option>
+            <option value="8">8 — Trung bình</option>
+            <option value="5">5 — Vừa phải</option>
+            <option value="3">3 — Dễ</option>
+            <option value="1">1 — Rất dễ</option>
+            <option value="0">0 — Tập chơi</option>
+          </select>
+        </div>
+        <div class="select-row">
+          <label for="aiTime">Thời gian AI nghĩ</label>
+          <select id="aiTime">
+            <option value="0.3">0.3 giây (Nhanh)</option>
+            <option value="0.5">0.5 giây</option>
+            <option value="1.0">1.0 giây (Khuyên dùng)</option>
+            <option value="1.5">1.5 giây (Rất kỹ)</option>
+            <option value="2.0">2.0 giây (Tối đa)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="captured-row">
+          <span id="capHumanLabel" class="captured-label">Bạn ăn:</span>
+          <div id="capHumanIcons" class="captured-icons">-</div>
+        </div>
+        <div class="captured-row">
+          <span id="capAiLabel" class="captured-label">AI ăn:</span>
+          <div id="capAiIcons" class="captured-icons">-</div>
+        </div>
+      </div>
+
+      <div class="row-2">
+        <button id="btnUndo">Đi lại (Z)</button>
+        <button id="btnReset" class="warn">Ván mới (R)</button>
+      </div>
+      <div class="row-2">
+        <button id="btnFlip">Lật bàn cờ (F)</button>
+        <button id="btnPgn">Tải PGN (P)</button>
+      </div>
+
+      <div class="card history-card">
+        <div id="historyHeader" class="history-header">Lịch sử nước đi (0 nửa nước)</div>
+        <div id="historyList" class="history-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="footerHint" class="footer-hint"></div>
+
+  <script>
+    const GLYPHS = {
+      k: "\u265A\uFE0E",
+      q: "\u265B\uFE0E",
+      r: "\u265C\uFE0E",
+      b: "\u265D\uFE0E",
+      n: "\u265E\uFE0E",
+      p: "\u265F\uFE0E",
+    };
+    const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
+
+    function getGameId() {
+      let id = sessionStorage.getItem("chess_game_id");
+      if (!id) {
+        id = (window.crypto && crypto.randomUUID)
+          ? crypto.randomUUID()
+          : ("g_" + Math.random().toString(36).slice(2) + Date.now());
+        sessionStorage.setItem("chess_game_id", id);
+      }
+      return id;
+    }
+
+    const gameId = getGameId();
+    let state = null;
+    let selectedSq = null;
+    let flipped = false;
+    let aiThinking = false;
+    let aiReqSeq = 0;
+    let pendingPromo = null;
+    let toastTimer = null;
+
+    const boardEl = document.getElementById("board");
+    const evalBarEl = document.getElementById("evalBar");
+    const evalWhiteEl = document.getElementById("evalWhite");
+    const evalTextEl = document.getElementById("evalText");
+    const statusMainEl = document.getElementById("statusMain");
+    const statusSubEl = document.getElementById("statusSub");
+    const btnWhite = document.getElementById("btnWhite");
+    const btnBlack = document.getElementById("btnBlack");
+    const aiModeEl = document.getElementById("aiMode");
+    const skillLevelEl = document.getElementById("skillLevel");
+    const aiTimeEl = document.getElementById("aiTime");
+    const capHumanLabel = document.getElementById("capHumanLabel");
+    const capHumanIcons = document.getElementById("capHumanIcons");
+    const capAiLabel = document.getElementById("capAiLabel");
+    const capAiIcons = document.getElementById("capAiIcons");
+    const historyHeaderEl = document.getElementById("historyHeader");
+    const historyListEl = document.getElementById("historyList");
+    const promoOverlay = document.getElementById("promoOverlay");
+    const promoChoicesEl = document.getElementById("promoChoices");
+    const footerHintEl = document.getElementById("footerHint");
+
+    function defaultHint() {
+      if (!state) return "";
+      const side = state.human_color === "w" ? "Trắng" : "Đen";
+      return `Click quân ${side} để đi  |  S: Đổi phe  |  Z: Đi lại  |  R: Ván mới  |  F: Lật bàn  |  P: Tải PGN`;
+    }
+
+    function showToast(msg, ms = 2800) {
+      if (toastTimer) clearTimeout(toastTimer);
+      footerHintEl.textContent = msg;
+      footerHintEl.classList.add("toast");
+      toastTimer = setTimeout(() => {
+        footerHintEl.classList.remove("toast");
+        footerHintEl.textContent = defaultHint();
+      }, ms);
+    }
+
+    async function api(path, body = {}) {
+      const res = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ game_id: gameId, ...body }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Có lỗi khi kết nối máy chủ");
+      }
+      return data;
+    }
+
+    function renderCaptured(labelEl, iconsEl, title, obj) {
+      labelEl.textContent = obj.adv > 0 ? `${title} (+${obj.adv}):` : `${title}:`;
+      iconsEl.innerHTML = "";
+      if (!obj.items.length) {
+        iconsEl.textContent = "-";
+        return;
+      }
+      for (const item of obj.items) {
+        const span = document.createElement("span");
+        span.textContent = GLYPHS[item.type] || "";
+        if (item.count > 1) {
+          const cnt = document.createElement("span");
+          cnt.className = "cap-cnt";
+          cnt.textContent = "×" + item.count;
+          span.appendChild(cnt);
+        }
+        iconsEl.appendChild(span);
+      }
+    }
+
+    function renderBoard() {
+      boardEl.innerHTML = "";
+      const targets = (selectedSq && state.legal_moves[selectedSq]) ? state.legal_moves[selectedSq] : [];
+      const targetMap = {};
+      for (const t of targets) targetMap[t.to] = t;
+
+      for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+          const rankIdx = flipped ? row : (7 - row);
+          const fileIdx = flipped ? (7 - col) : col;
+          const sqName = FILES[fileIdx] + (rankIdx + 1);
+          const isLight = (fileIdx + rankIdx) % 2 === 1;
+
+          const sqEl = document.createElement("div");
+          sqEl.className = "sq " + (isLight ? "light" : "dark");
+
+          if (state.last_move && (sqName === state.last_move.from || sqName === state.last_move.to)) {
+            sqEl.classList.add("last");
+          }
+          if (sqName === selectedSq) sqEl.classList.add("selected");
+          if (sqName === state.checked_square) sqEl.classList.add("check");
+
+          if (targetMap[sqName]) {
+            sqEl.classList.add(targetMap[sqName].capture ? "legal-cap" : "legal-dot");
+          }
+
+          if (col === 0) {
+            const rk = document.createElement("span");
+            rk.className = "coord-rank";
+            rk.textContent = String(rankIdx + 1);
+            sqEl.appendChild(rk);
+          }
+          if (row === 7) {
+            const fl = document.createElement("span");
+            fl.className = "coord-file";
+            fl.textContent = FILES[fileIdx];
+            sqEl.appendChild(fl);
+          }
+
+          const pieceSym = state.pieces[sqName];
+          if (pieceSym) {
+            const isWhite = pieceSym === pieceSym.toUpperCase();
+            const pEl = document.createElement("span");
+            pEl.className = "piece " + (isWhite ? "white" : "black");
+            pEl.textContent = GLYPHS[pieceSym.toLowerCase()];
+            sqEl.appendChild(pEl);
+          }
+
+          sqEl.addEventListener("click", () => handleSquareClick(sqName));
+          boardEl.appendChild(sqEl);
+        }
+      }
+    }
+
+    function render() {
+      if (!state) return;
+
+      renderBoard();
+
+      evalBarEl.classList.toggle("flipped", flipped);
+      const pct = Math.max(0, Math.min(100, state.eval.white_ratio * 100));
+      evalWhiteEl.style.height = pct.toFixed(1) + "%";
+      evalTextEl.textContent = "Eval: " + state.eval.text;
+
+      btnWhite.classList.toggle("accent", state.human_color === "w");
+      btnBlack.classList.toggle("accent", state.human_color === "b");
+
+      aiModeEl.value = state.ai_mode;
+      skillLevelEl.value = String(state.skill_level);
+      aiTimeEl.value = Number(state.ai_time).toFixed(1);
+      const useSf = state.ai_mode === "stockfish" && state.stockfish_available;
+      skillLevelEl.disabled = !useSf;
+      aiTimeEl.disabled = !useSf;
+
+      const sfOption = aiModeEl.querySelector('option[value="stockfish"]');
+      sfOption.textContent = state.stockfish_available ? "Stockfish" : "Stockfish (Thiếu .exe)";
+
+      statusMainEl.className = "status-main";
+      if (state.game_over) {
+        statusMainEl.textContent = state.status_text;
+        statusMainEl.classList.add("over");
+      } else if (aiThinking) {
+        const aiSide = state.ai_color === "w" ? "Trắng" : "Đen";
+        statusMainEl.textContent = `AI (${aiSide}) đang tính...`;
+        statusMainEl.classList.add("thinking");
+      } else {
+        statusMainEl.textContent = state.status_text;
+        if (state.checked_square) statusMainEl.classList.add("check");
+      }
+
+      statusSubEl.textContent = state.last_ai_info || "";
+
+      renderCaptured(capHumanLabel, capHumanIcons, "Bạn ăn", state.captured.human);
+      renderCaptured(capAiLabel, capAiIcons, "AI ăn", state.captured.ai);
+
+      const sans = state.history_san;
+      historyHeaderEl.textContent = `Lịch sử nước đi (${sans.length} nửa nước)`;
+      historyListEl.innerHTML = "";
+      const totalPairs = Math.ceil(sans.length / 2);
+      for (let i = 0; i < totalPairs; i++) {
+        const row = document.createElement("div");
+        row.className = "move-row" + (i === totalPairs - 1 ? " last" : "");
+        const n = document.createElement("span");
+        n.className = "move-num";
+        n.textContent = `${i + 1}.`;
+        const w = document.createElement("span");
+        w.textContent = sans[i * 2] || "";
+        const b = document.createElement("span");
+        b.textContent = sans[i * 2 + 1] || "";
+        row.appendChild(n);
+        row.appendChild(w);
+        row.appendChild(b);
+        historyListEl.appendChild(row);
+      }
+      historyListEl.scrollTop = historyListEl.scrollHeight;
+
+      if (!footerHintEl.classList.contains("toast")) {
+        footerHintEl.textContent = defaultHint();
+      }
+    }
+
+    function openPromotionPopup(fromSq, toSq) {
+      pendingPromo = { fromSq, toSq };
+      promoChoicesEl.innerHTML = "";
+      const isWhite = state.human_color === "w";
+      for (const sym of ["q", "r", "b", "n"]) {
+        const btn = document.createElement("button");
+        btn.className = "promo-btn";
+        const span = document.createElement("span");
+        span.className = "piece " + (isWhite ? "white" : "black");
+        span.textContent = GLYPHS[sym];
+        btn.appendChild(span);
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          promoOverlay.classList.remove("open");
+          pendingPromo = null;
+          sendHumanMove(fromSq, toSq, sym);
+        });
+        promoChoicesEl.appendChild(btn);
+      }
+      promoOverlay.classList.add("open");
+    }
+
+    promoOverlay.addEventListener("click", () => {
+      promoOverlay.classList.remove("open");
+      pendingPromo = null;
+    });
+
+    async function handleSquareClick(sqName) {
+      if (!state || state.game_over || aiThinking || state.turn !== state.human_color) return;
+
+      const pieceSym = state.pieces[sqName];
+      const isHumanPiece = pieceSym && (
+        state.human_color === "w"
+          ? pieceSym === pieceSym.toUpperCase()
+          : pieceSym === pieceSym.toLowerCase()
+      );
+
+      if (!selectedSq) {
+        if (isHumanPiece) {
+          selectedSq = sqName;
+          renderBoard();
+        }
+        return;
+      }
+
+      if (sqName === selectedSq) {
+        selectedSq = null;
+        renderBoard();
+        return;
+      }
+
+      if (isHumanPiece) {
+        selectedSq = sqName;
+        renderBoard();
+        return;
+      }
+
+      const targets = state.legal_moves[selectedSq] || [];
+      const found = targets.find((t) => t.to === sqName);
+      if (found) {
+        const fromSq = selectedSq;
+        selectedSq = null;
+        if (found.promo) {
+          openPromotionPopup(fromSq, sqName);
+        } else {
+          await sendHumanMove(fromSq, sqName, null);
+        }
+        return;
+      }
+
+      selectedSq = null;
+      renderBoard();
+    }
+
+    async function sendHumanMove(fromSq, toSq, promotion) {
+      try {
+        const data = await api("/api/move", { from: fromSq, to: toSq, promotion });
+        state = data;
+        render();
+        if (!state.game_over && state.turn === state.ai_color) {
+          triggerAiMove();
+        }
+      } catch (err) {
+        showToast(err.message);
+        render();
+      }
+    }
+
+    async function triggerAiMove() {
+      if (!state || state.game_over || state.turn !== state.ai_color) return;
+      const mySeq = ++aiReqSeq;
+      const sentVersion = state.version;
+      aiThinking = true;
+      render();
+
+      const started = performance.now();
+      try {
+        const data = await api("/api/ai-move", { version: sentVersion });
+        if (mySeq !== aiReqSeq || data.stale) return;
+        const elapsed = performance.now() - started;
+        if (elapsed < 180) {
+          await new Promise((r) => setTimeout(r, 180 - elapsed));
+          if (mySeq !== aiReqSeq) return;
+        }
+        state = data;
+        aiThinking = false;
+        render();
+      } catch (err) {
+        if (mySeq !== aiReqSeq) return;
+        aiThinking = false;
+        showToast("Lỗi AI: " + err.message);
+        render();
+      }
+    }
+
+    async function setHumanColor(color) {
+      if (!state || color === state.human_color) return;
+      aiReqSeq++;
+      aiThinking = false;
+      selectedSq = null;
+      promoOverlay.classList.remove("open");
+      try {
+        const data = await api("/api/settings", { human_color: color });
+        state = data;
+        flipped = (color === "b");
+        render();
+        const sideTxt = color === "w" ? "Trắng (đi trước)" : "Đen (AI Trắng đi trước)";
+        showToast(data.restarted ? `Ván mới: Bạn cầm ${sideTxt}` : `Đã đổi phe: Bạn cầm ${sideTxt}`);
+        if (!state.game_over && state.turn === state.ai_color) {
+          triggerAiMove();
+        }
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function updateAiSettings(payload) {
+      try {
+        state = await api("/api/settings", payload);
+        render();
+        if (payload.ai_mode === "stockfish" && !state.stockfish_available) {
+          showToast("Chưa có file stockfish.exe → dùng tạm Minimax D3");
+        }
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function doUndo() {
+      aiReqSeq++;
+      aiThinking = false;
+      selectedSq = null;
+      promoOverlay.classList.remove("open");
+      try {
+        state = await api("/api/undo");
+        render();
+        showToast("Đã đi lại");
+        if (!state.game_over && state.turn === state.ai_color) {
+          triggerAiMove();
+        }
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function doReset() {
+      aiReqSeq++;
+      aiThinking = false;
+      selectedSq = null;
+      promoOverlay.classList.remove("open");
+      try {
+        state = await api("/api/reset");
+        render();
+        showToast("Đã tạo ván mới");
+        if (!state.game_over && state.turn === state.ai_color) {
+          triggerAiMove();
+        }
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function downloadPgn() {
+      try {
+        const data = await api("/api/pgn");
+        const blob = new Blob([data.pgn], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = data.filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast(`Đã tải: ${data.filename}`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    btnWhite.addEventListener("click", () => setHumanColor("w"));
+    btnBlack.addEventListener("click", () => setHumanColor("b"));
+    aiModeEl.addEventListener("change", () => updateAiSettings({ ai_mode: aiModeEl.value }));
+    skillLevelEl.addEventListener("change", () => updateAiSettings({ skill_level: Number(skillLevelEl.value) }));
+    aiTimeEl.addEventListener("change", () => updateAiSettings({ ai_time: Number(aiTimeEl.value) }));
+    document.getElementById("btnUndo").addEventListener("click", doUndo);
+    document.getElementById("btnReset").addEventListener("click", doReset);
+    document.getElementById("btnFlip").addEventListener("click", () => {
+      flipped = !flipped;
+      render();
+    });
+    document.getElementById("btnPgn").addEventListener("click", downloadPgn);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+      const k = e.key.toLowerCase();
+      if (k === "escape") {
+        promoOverlay.classList.remove("open");
+        pendingPromo = null;
+        selectedSq = null;
+        renderBoard();
+      } else if (k === "z") {
+        doUndo();
+      } else if (k === "r") {
+        doReset();
+      } else if (k === "f") {
+        flipped = !flipped;
+        render();
+      } else if (k === "s" && state) {
+        setHumanColor(state.ai_color);
+      } else if (k === "p") {
+        downloadPgn();
+      }
+    });
+
+    (async function init() {
+      try {
+        state = await api("/api/state");
+        flipped = (state.human_color === "b");
+        render();
+        if (!state.game_over && state.turn === state.ai_color) {
+          triggerAiMove();
+        }
+      } catch (err) {
+        statusMainEl.textContent = "Không kết nối được server";
+        showToast(err.message, 5000);
+      }
+    })();
+  </script>
+</body>
+</html>
